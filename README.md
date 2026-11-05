@@ -31,6 +31,7 @@ Token is resolved in order:
 github issue list owner/repo                  # List issues
 github issue list owner/repo -S "bug"         # Search issues
 github issue list owner/repo -l 20            # Limit results
+github issue list owner/repo -s closed        # State: open (default), closed, all
 github issue view owner/repo 42               # View issue details
 github issue comments owner/repo 42           # List issue comments
 github issue create owner/repo -t "Title" -b "Body" --labels bug,ui --assignees login1,login2

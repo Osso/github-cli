@@ -80,6 +80,9 @@ pub enum IssueCommands {
         /// Search query
         #[arg(short = 'S', long)]
         search: Option<String>,
+        /// State (open, closed, all)
+        #[arg(short, long, default_value = "open", value_parser = ["open", "closed", "all"])]
+        state: String,
         /// Limit results
         #[arg(short, long, default_value = "10")]
         limit: u32,
@@ -122,8 +125,9 @@ pub async fn handle(client: &Client, command: IssueCommands) -> Result<()> {
         IssueCommands::List {
             repo,
             search,
+            state,
             limit,
-        } => show_issue_list(client, &repo, search.as_deref(), limit).await,
+        } => show_issue_list(client, &repo, search.as_deref(), &state, limit).await,
         IssueCommands::View { repo, number } => show_issue(client, &repo, number).await,
         IssueCommands::Comments { repo, number } => {
             show_issue_comments(client, &repo, number).await
@@ -135,11 +139,12 @@ async fn show_issue_list(
     client: &Client,
     repo: &str,
     search: Option<&str>,
+    state: &str,
     limit: u32,
 ) -> Result<()> {
     let result = match search {
         Some(query) => search_issues(client, repo, query, limit).await?,
-        None => list_issues(client, repo, limit).await?,
+        None => list_issues(client, repo, state, limit).await?,
     };
     print_issues(&result);
     Ok(())
@@ -218,9 +223,36 @@ async fn post_issue_comment(client: &Client, repo: &str, number: u64, message: &
     Ok(())
 }
 
-async fn list_issues(client: &Client, repo: &str, limit: u32) -> Result<serde_json::Value> {
-    let path = format!("/repos/{repo}/issues?per_page={limit}&state=open");
-    client.get(&path).await
+async fn list_issues(
+    client: &Client,
+    repo: &str,
+    state: &str,
+    limit: u32,
+) -> Result<serde_json::Value> {
+    // The issues endpoint mixes in pull requests and counts them toward
+    // `per_page`, so page until `limit` real issues are collected.
+    const PAGE_SIZE: usize = 100;
+    let mut issues = Vec::new();
+    for page in 1.. {
+        let path = format!("/repos/{repo}/issues?per_page={PAGE_SIZE}&state={state}&page={page}");
+        let items = client
+            .get(&path)
+            .await?
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let page_len = items.len();
+        issues.extend(
+            items
+                .into_iter()
+                .filter(|i| i.get("pull_request").is_none()),
+        );
+        if issues.len() >= limit as usize || page_len < PAGE_SIZE {
+            break;
+        }
+    }
+    issues.truncate(limit as usize);
+    Ok(serde_json::Value::Array(issues))
 }
 
 async fn get_issue(client: &Client, repo: &str, number: u64) -> Result<serde_json::Value> {
@@ -243,22 +275,30 @@ async fn search_issues(
     query: &str,
     limit: u32,
 ) -> Result<serde_json::Value> {
-    let search_query = format!("repo:{repo} {query}");
+    let search_query = format!("repo:{repo} is:issue {query}");
     let q = urlencoding::encode(&search_query);
     let path = format!("/search/issues?q={q}&per_page={limit}");
     client.get(&path).await
 }
 
 fn print_issues(value: &serde_json::Value) {
+    for row in issue_rows(value) {
+        println!("{row}");
+    }
+}
+
+/// The issues endpoint also returns pull requests; those are listed by `pr list`.
+fn issue_rows(value: &serde_json::Value) -> Vec<String> {
     let items = if let Some(arr) = value.as_array() {
         arr.clone()
     } else if let Some(obj) = value.get("items").and_then(|v| v.as_array()) {
         obj.clone()
     } else {
-        return;
+        return Vec::new();
     };
 
-    for issue in items {
+    let mut rows = Vec::new();
+    for issue in items.iter().filter(|i| i.get("pull_request").is_none()) {
         let number = issue["number"].as_u64().unwrap_or(0);
         let title = issue["title"].as_str().unwrap_or("");
         let state = issue["state"].as_str().unwrap_or("");
@@ -271,8 +311,9 @@ fn print_issues(value: &serde_json::Value) {
         } else {
             format!(" [{}]", labels.join(", "))
         };
-        println!("#{number:<5} {state:<6} {title}{labels_str}");
+        rows.push(format!("#{number:<5} {state:<6} {title}{labels_str}"));
     }
+    rows
 }
 
 pub fn print_issue_comments(value: &serde_json::Value) {
@@ -303,6 +344,10 @@ pub fn print_issue_comments(value: &serde_json::Value) {
 #[cfg(test)]
 #[path = "issue_write_tests.rs"]
 mod write_tests;
+
+#[cfg(test)]
+#[path = "issue_list_tests.rs"]
+mod list_tests;
 
 pub fn print_issue_detail(value: &serde_json::Value) {
     let number = value["number"].as_u64().unwrap_or(0);
