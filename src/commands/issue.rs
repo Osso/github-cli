@@ -102,44 +102,58 @@ pub enum IssueCommands {
 
 pub async fn handle(client: &Client, command: IssueCommands) -> Result<()> {
     match command {
-        IssueCommands::Create { repo, fields } => create_issue(client, &repo, fields).await?,
+        IssueCommands::Create { repo, fields } => create_issue(client, &repo, fields).await,
         IssueCommands::Edit {
             repo,
             number,
             fields,
-        } => edit_issue(client, &repo, number, fields).await?,
+        } => edit_issue(client, &repo, number, fields).await,
         IssueCommands::Close { repo, number } => {
-            set_issue_state(client, &repo, number, "closed").await?
+            set_issue_state(client, &repo, number, "closed").await
         }
         IssueCommands::Reopen { repo, number } => {
-            set_issue_state(client, &repo, number, "open").await?
+            set_issue_state(client, &repo, number, "open").await
         }
         IssueCommands::Comment {
             repo,
             number,
             message,
-        } => post_issue_comment(client, &repo, number, &message).await?,
+        } => post_issue_comment(client, &repo, number, &message).await,
         IssueCommands::List {
             repo,
             search,
             limit,
-        } => {
-            let result = if let Some(query) = search {
-                search_issues(client, &repo, &query, limit).await?
-            } else {
-                list_issues(client, &repo, limit).await?
-            };
-            print_issues(&result);
-        }
-        IssueCommands::View { repo, number } => {
-            let result = get_issue(client, &repo, number).await?;
-            print_issue_detail(&result);
-        }
+        } => show_issue_list(client, &repo, search.as_deref(), limit).await,
+        IssueCommands::View { repo, number } => show_issue(client, &repo, number).await,
         IssueCommands::Comments { repo, number } => {
-            let result = list_issue_comments(client, &repo, number).await?;
-            print_issue_comments(&result);
+            show_issue_comments(client, &repo, number).await
         }
     }
+}
+
+async fn show_issue_list(
+    client: &Client,
+    repo: &str,
+    search: Option<&str>,
+    limit: u32,
+) -> Result<()> {
+    let result = match search {
+        Some(query) => search_issues(client, repo, query, limit).await?,
+        None => list_issues(client, repo, limit).await?,
+    };
+    print_issues(&result);
+    Ok(())
+}
+
+async fn show_issue(client: &Client, repo: &str, number: u64) -> Result<()> {
+    let result = get_issue(client, repo, number).await?;
+    print_issue_detail(&result);
+    Ok(())
+}
+
+async fn show_issue_comments(client: &Client, repo: &str, number: u64) -> Result<()> {
+    let result = list_issue_comments(client, repo, number).await?;
+    print_issue_comments(&result);
     Ok(())
 }
 

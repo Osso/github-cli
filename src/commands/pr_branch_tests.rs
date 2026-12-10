@@ -7,6 +7,36 @@ struct ForkClone {
     dir: PathBuf,
 }
 
+/// Git commands that turn an empty directory into a fork checkout with one commit.
+const FORK_SETUP: &[&[&str]] = &[
+    &["init", "-q", "-b", "master"],
+    &["remote", "add", "origin", "git@github.com:Osso/pi.git"],
+    &[
+        "remote",
+        "add",
+        "upstream",
+        "git@github.com:earendil-works/pi.git",
+    ],
+    &[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "init",
+    ],
+    &["branch", "unpushed"],
+    &["config", "branch.master.remote", "origin"],
+    &["config", "branch.master.merge", "refs/heads/master"],
+];
+
 impl ForkClone {
     fn new() -> Self {
         let nanos = std::time::SystemTime::now()
@@ -17,34 +47,7 @@ impl ForkClone {
             std::env::temp_dir().join(format!("github-pr-branch-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let clone = Self { dir };
-        for args in [
-            &["init", "-q", "-b", "master"][..],
-            &["remote", "add", "origin", "git@github.com:Osso/pi.git"],
-            &[
-                "remote",
-                "add",
-                "upstream",
-                "git@github.com:earendil-works/pi.git",
-            ],
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "core.hooksPath=/dev/null",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "init",
-            ],
-            &["branch", "unpushed"],
-            &["config", "branch.master.remote", "origin"],
-            &["config", "branch.master.merge", "refs/heads/master"],
-        ] {
+        for args in FORK_SETUP {
             git(&clone.dir, args).unwrap();
         }
         clone

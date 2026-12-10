@@ -1,58 +1,6 @@
 use super::*;
+use crate::commands::write_test_fixture::fixture;
 use clap::Parser;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::thread;
-
-fn fixture(
-    responses: Vec<(&'static str, &'static str)>,
-) -> (Client, thread::JoinHandle<Vec<String>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = thread::spawn(move || {
-        responses
-            .into_iter()
-            .map(|(status, body)| {
-                let (mut stream, _) = listener.accept().unwrap();
-                stream
-                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                    .unwrap();
-                let mut data = Vec::new();
-                let mut buf = [0; 4096];
-                loop {
-                    let n = stream.read(&mut buf).unwrap();
-                    assert!(n > 0);
-                    data.extend_from_slice(&buf[..n]);
-                    if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
-                        let headers = String::from_utf8_lossy(&data[..end]);
-                        let len = headers
-                            .lines()
-                            .find_map(|line| {
-                                let (key, value) = line.split_once(':')?;
-                                key.eq_ignore_ascii_case("content-length")
-                                    .then(|| value.trim().parse::<usize>().unwrap())
-                            })
-                            .unwrap_or(0);
-                        if data.len() >= end + 4 + len {
-                            break;
-                        }
-                    }
-                }
-                write!(
-                    stream,
-                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .unwrap();
-                String::from_utf8(data).unwrap()
-            })
-            .collect()
-    });
-    (
-        Client::for_test("test", &format!("http://{address}")).unwrap(),
-        server,
-    )
-}
 
 fn command(args: &[&str]) -> PrCommands {
     let mut argv = vec!["github", "pr", "merge", "owner/repo", "42"];

@@ -239,8 +239,9 @@ fn is_transient_reqwest_error(error: &reqwest::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::write_test_fixture::read_request;
     use std::cell::Cell;
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::net::TcpListener;
     use std::thread;
 
@@ -251,7 +252,7 @@ mod tests {
         let body = body.to_owned();
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            read_http_request(&mut stream);
+            read_request(&mut stream);
             let response = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -259,34 +260,6 @@ mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         (format!("http://{address}"), server)
-    }
-
-    fn read_http_request(stream: &mut std::net::TcpStream) {
-        let mut request = Vec::new();
-        let mut buffer = [0_u8; 4096];
-        loop {
-            let bytes_read = stream.read(&mut buffer).unwrap();
-            if bytes_read == 0 {
-                return;
-            }
-            request.extend_from_slice(&buffer[..bytes_read]);
-            let Some(headers_end) = request.windows(4).position(|window| window == b"\r\n\r\n")
-            else {
-                continue;
-            };
-            let headers = String::from_utf8_lossy(&request[..headers_end]);
-            let content_length = headers
-                .lines()
-                .find_map(|line| {
-                    let (name, value) = line.split_once(':')?;
-                    name.eq_ignore_ascii_case("content-length").then_some(value)
-                })
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if request.len() >= headers_end + 4 + content_length {
-                return;
-            }
-        }
     }
 
     #[tokio::test]

@@ -6,6 +6,7 @@ use clap::{Args, Subcommand};
 use crate::client::Client;
 use crate::commands::issue::{print_issue_comments, print_issue_detail};
 use crate::commands::issue_fields::MetadataArgs;
+use crate::commands::pr_branch::handle_branch;
 
 #[cfg(test)]
 #[path = "pr_write_tests.rs"]
@@ -95,6 +96,32 @@ pub enum PrCommands {
         /// PR number
         number: u64,
     },
+    // Comment, review and merge commands; flattened so help lists them after `view`.
+    #[command(flatten)]
+    Review(PrReviewCommands),
+}
+
+#[derive(Args)]
+pub struct MergeArgs {
+    /// Create a merge commit (default)
+    #[arg(long, conflicts_with_all = ["squash", "rebase"])]
+    merge: bool,
+    /// Squash commits
+    #[arg(long, conflicts_with_all = ["merge", "rebase"])]
+    squash: bool,
+    /// Rebase commits
+    #[arg(long, conflicts_with_all = ["merge", "squash"])]
+    rebase: bool,
+    /// Expected head SHA
+    #[arg(long)]
+    sha: Option<String>,
+    /// Delete a same-repository head branch after merging
+    #[arg(long)]
+    delete_branch: bool,
+}
+
+#[derive(Subcommand)]
+pub enum PrReviewCommands {
     /// Post a comment on a PR
     Comment {
         /// Repository (owner/repo)
@@ -125,21 +152,8 @@ pub enum PrCommands {
         repo: String,
         /// PR number
         number: u64,
-        /// Create a merge commit (default)
-        #[arg(long, conflicts_with_all = ["squash", "rebase"])]
-        merge: bool,
-        /// Squash commits
-        #[arg(long, conflicts_with_all = ["merge", "rebase"])]
-        squash: bool,
-        /// Rebase commits
-        #[arg(long, conflicts_with_all = ["merge", "squash"])]
-        rebase: bool,
-        /// Expected head SHA
-        #[arg(long)]
-        sha: Option<String>,
-        /// Delete a same-repository head branch after merging
-        #[arg(long)]
-        delete_branch: bool,
+        #[command(flatten)]
+        options: MergeArgs,
     },
     /// List review comments (discussions) on a PR
     Discussions {
@@ -184,66 +198,71 @@ pub enum PrCommands {
 
 pub async fn handle(client: &Client, command: PrCommands) -> Result<()> {
     match command {
-        PrCommands::Create { repo, fields } => create_pr(client, &repo, fields).await?,
+        PrCommands::Create { repo, fields } => create_pr(client, &repo, fields).await,
         PrCommands::Edit {
             repo,
             number,
             fields,
-        } => edit_pr(client, &repo, number, fields).await?,
-        PrCommands::Close { repo, number } => set_state(client, &repo, number, "closed").await?,
-        PrCommands::Reopen { repo, number } => set_state(client, &repo, number, "open").await?,
-        PrCommands::List { repo, state, limit } => {
-            handle_list(client, &repo, &state, limit).await?
-        }
-        PrCommands::Branch { branch, json } => {
-            crate::commands::pr_branch::handle_branch(client, &branch, json).await?
-        }
-        PrCommands::View { repo, number } => handle_view(client, &repo, number).await?,
-        PrCommands::Comment {
+        } => edit_pr(client, &repo, number, fields).await,
+        PrCommands::Close { repo, number } => set_state(client, &repo, number, "closed").await,
+        PrCommands::Reopen { repo, number } => set_state(client, &repo, number, "open").await,
+        PrCommands::List { repo, state, limit } => handle_list(client, &repo, &state, limit).await,
+        PrCommands::Branch { branch, json } => handle_branch(client, &branch, json).await,
+        PrCommands::View { repo, number } => handle_view(client, &repo, number).await,
+        PrCommands::Review(command) => handle_review_command(client, command).await,
+    }
+}
+
+async fn handle_review_command(client: &Client, command: PrReviewCommands) -> Result<()> {
+    match command {
+        PrReviewCommands::Comment {
             repo,
             number,
             message,
-        } => handle_comment(client, &repo, number, &message).await?,
-        PrCommands::Comments { repo, number } => handle_comments(client, &repo, number).await?,
-        PrCommands::Approve { repo, number } => handle_approve(client, &repo, number).await?,
-        PrCommands::Merge {
+        } => handle_comment(client, &repo, number, &message).await,
+        PrReviewCommands::Comments { repo, number } => handle_comments(client, &repo, number).await,
+        PrReviewCommands::Approve { repo, number } => handle_approve(client, &repo, number).await,
+        PrReviewCommands::Merge {
             repo,
             number,
-            merge: _,
-            squash,
-            rebase,
-            sha,
-            delete_branch,
-        } => {
-            let method = if squash {
-                "squash"
-            } else if rebase {
-                "rebase"
-            } else {
-                "merge"
-            };
-            merge_pr(client, &repo, number, method, sha.as_deref(), delete_branch).await?;
+            options,
+        } => merge_with_options(client, &repo, number, options).await,
+        PrReviewCommands::Discussions { repo, number, .. } => {
+            handle_discussions(client, &repo, number).await
         }
-        PrCommands::Discussions {
-            repo,
-            number,
-            unresolved: _,
-        } => handle_discussions(client, &repo, number).await?,
-        PrCommands::Reply {
+        PrReviewCommands::Reply {
             repo,
             number,
             comment,
             message,
-        } => handle_reply(client, &repo, number, comment, &message).await?,
-        PrCommands::Review {
+        } => handle_reply(client, &repo, number, comment, &message).await,
+        PrReviewCommands::Review {
             repo,
             number,
             body,
             event,
             comments,
-        } => handle_review(client, &repo, number, body, event, comments).await?,
+        } => handle_review(client, &repo, number, body, event, comments).await,
     }
-    Ok(())
+}
+
+/// `--squash` and `--rebase` select their method; `--merge` or no flag merges.
+async fn merge_with_options(
+    client: &Client,
+    repo: &str,
+    number: u64,
+    options: MergeArgs,
+) -> Result<()> {
+    let method = [
+        (options.squash, "squash"),
+        (options.rebase, "rebase"),
+        (options.merge, "merge"),
+    ]
+    .into_iter()
+    .find_map(|(selected, method)| selected.then_some(method))
+    .unwrap_or("merge");
+    let sha = options.sha.as_deref();
+    merge_pr(client, repo, number, method, sha, options.delete_branch).await
 }
 
 async fn create_pr(client: &Client, repo: &str, fields: CreatePrArgs) -> Result<()> {

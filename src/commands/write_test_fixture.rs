@@ -41,7 +41,8 @@ fn accept_request(listener: &TcpListener) -> TcpStream {
     }
 }
 
-fn read_request(stream: &mut TcpStream) -> String {
+/// Reads one complete HTTP request (headers and Content-Length body).
+pub(crate) fn read_request(stream: &mut TcpStream) -> String {
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
