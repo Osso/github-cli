@@ -45,6 +45,17 @@ pub enum RepoCommands {
         #[command(subcommand)]
         command: HookCommands,
     },
+    /// Create a repository (private unless --public)
+    Create {
+        /// Repository (owner/repo); owner is your user or an organization
+        repo: String,
+        /// Make the repository public
+        #[arg(long)]
+        public: bool,
+        /// Repository description
+        #[arg(short, long)]
+        description: Option<String>,
+    },
     /// Transfer a repository to a new owner
     Transfer {
         /// Repository (owner/repo)
@@ -135,10 +146,50 @@ pub async fn handle(client: &Client, command: RepoCommands) -> Result<()> {
         RepoCommands::Protect { command } => handle_protect(client, command).await,
         RepoCommands::Keys { command } => handle_keys(client, command).await,
         RepoCommands::Hooks { command } => handle_hooks(client, command).await,
+        RepoCommands::Create {
+            repo,
+            public,
+            description,
+        } => create_repo(client, &repo, public, description.as_deref()).await,
         RepoCommands::Transfer { repo, new_owner } => {
             transfer_repo(client, &repo, &new_owner).await
         }
     }
+}
+
+async fn create_repo(
+    client: &Client,
+    repo: &str,
+    public: bool,
+    description: Option<&str>,
+) -> Result<()> {
+    let Some((owner, name)) = repo
+        .split_once('/')
+        .filter(|(o, n)| !o.is_empty() && !n.is_empty() && !n.contains('/'))
+    else {
+        bail!("expected owner/repo, got '{repo}'");
+    };
+    let login = client.get("/user").await?["login"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let path = if owner.eq_ignore_ascii_case(&login) {
+        "/user/repos".to_string()
+    } else {
+        format!("/orgs/{owner}/repos")
+    };
+    let mut body = serde_json::json!({ "name": name, "private": !public });
+    if let Some(description) = description {
+        body["description"] = description.into();
+    }
+    let result = client.post(&path, &body).await?;
+    let full_name = result["full_name"].as_str().unwrap_or(repo);
+    let visibility = if public { "public" } else { "private" };
+    println!("Created {full_name} [{visibility}]");
+    if let Some(ssh_url) = result["ssh_url"].as_str() {
+        println!("{ssh_url}");
+    }
+    Ok(())
 }
 
 async fn list_repos(client: &Client, org: &str) -> Result<()> {
@@ -328,6 +379,9 @@ async fn transfer_repo(client: &Client, repo: &str, new_owner: &str) -> Result<(
     println!("Transferred to {full_name}");
     Ok(())
 }
+
+#[cfg(test)]
+mod create_tests;
 
 fn print_repos(value: &serde_json::Value) {
     let Some(repos) = value.as_array() else {

@@ -103,6 +103,8 @@ github org invitations myorg                  # List pending invitations
 ### Repositories
 
 ```bash
+github repo create owner/tool             # Create a private repo (user or org owner)
+github repo create myorg/tool --public -d "A tool"  # Public, with description
 github repo keys list owner/repo              # List deploy keys
 github repo keys add owner/repo -t "CI" key.pub  # Add deploy key
 github repo keys add owner/repo -t "CI" key.pub -w  # With write access
