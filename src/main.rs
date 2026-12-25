@@ -15,6 +15,7 @@ use commands::code::CodeCommands;
 use commands::issue::IssueCommands;
 use commands::org::OrgCommands;
 use commands::pr::PrCommands;
+use commands::release::ReleaseCommands;
 use commands::repo::RepoCommands;
 use commands::run::RunCommands;
 use commands::runner::RunnerCommands;
@@ -91,6 +92,11 @@ enum Commands {
     Secret {
         #[command(subcommand)]
         command: SecretCommands,
+    },
+    /// View a release or edit its notes
+    Release {
+        #[command(subcommand)]
+        command: ReleaseCommands,
     },
     /// Manage repository webhooks
     Webhook {
@@ -184,6 +190,7 @@ async fn handle_authenticated_command(client: &Client, command: Commands) -> Res
         Commands::Pr { command } => commands::pr::handle(client, command).await,
         Commands::Team { command } => commands::team::handle(client, command).await,
         Commands::Org { command } => commands::org::handle(client, command).await,
+        Commands::Release { command } => commands::release::handle(client, command).await,
         Commands::Repo { command } => commands::repo::handle(client, command).await,
         Commands::App { command } => commands::app::handle(client, command).await,
         Commands::Runner { command } => commands::runner::handle(client, command).await,

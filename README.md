@@ -122,6 +122,13 @@ github webhook create owner/repo --url-stdin < /path/to/protected-webhook-url
 
 Legacy `--url` and `--secret` remain available, but inline secret-bearing URLs or secrets are unsafe because they appear in process arguments; use `--url-stdin` for secret-bearing URLs. Both webhook list commands remove query strings and fragments and mark them `[query redacted]`. Invalid webhook URLs are rendered as `[redacted webhook URL]`. Webhook creation failures report only the method, API path, and HTTP status; response bodies and submitted URLs are not included.
 
+### Releases
+
+```bash
+github release view owner/repo v1.0           # Show a published release and its notes
+github release edit owner/repo v1.0 --notes-file NOTES.md  # Replace the notes
+```
+
 ### Runners
 
 ```bash
