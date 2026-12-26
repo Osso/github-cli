@@ -23,6 +23,7 @@ use commands::secret::SecretCommands;
 use commands::team::TeamCommands;
 use commands::watch::WatchCommands;
 use commands::webhook::WebhookCommands;
+use commands::workflow::WorkflowCommands;
 
 #[derive(Parser)]
 #[command(name = "github", about = "GitHub CLI")]
@@ -77,6 +78,11 @@ enum Commands {
     Runner {
         #[command(subcommand)]
         command: RunnerCommands,
+    },
+    /// List, disable and enable workflows
+    Workflow {
+        #[command(subcommand)]
+        command: WorkflowCommands,
     },
     /// Manage workflow runs
     Run {
@@ -199,6 +205,7 @@ async fn handle_authenticated_command(client: &Client, command: Commands) -> Res
         Commands::Secret { command } => commands::secret::handle(client, command).await,
         Commands::Webhook { command } => commands::webhook::handle(client, command).await,
         Commands::Watch { command } => commands::watch::handle(client, command).await,
+        Commands::Workflow { command } => commands::workflow::handle(client, command).await,
         Commands::Config { .. } => unreachable!("config command handled in main"),
     }
 }

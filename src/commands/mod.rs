@@ -13,6 +13,7 @@ pub mod secret;
 pub mod team;
 pub mod watch;
 pub mod webhook;
+pub mod workflow;
 
 #[cfg(test)]
 pub(crate) mod write_test_fixture;
