@@ -52,6 +52,7 @@ github pr create owner/repo --head feature --base main --title "Title" --body "B
 github pr edit owner/repo 123 --title "New title" --base main --assignees ''
 github pr close owner/repo 123
 github pr reopen owner/repo 123
+github pr ready owner/repo 123    # draft -> ready for review
 github pr merge owner/repo 123 --sha <head-sha>  # Merge the reviewed head
 github pr comment owner/repo 123 -m "LGTM"   # Comment on PR
 github pr comments owner/repo 123             # List PR comments

@@ -70,6 +70,8 @@ pub enum PrCommands {
     Close { repo: String, number: u64 },
     /// Reopen a pull request
     Reopen { repo: String, number: u64 },
+    /// Mark a draft pull request as ready for review
+    Ready { repo: String, number: u64 },
     /// List pull requests
     List {
         /// Repository (owner/repo)
@@ -206,6 +208,7 @@ pub async fn handle(client: &Client, command: PrCommands) -> Result<()> {
         } => edit_pr(client, &repo, number, fields).await,
         PrCommands::Close { repo, number } => set_state(client, &repo, number, "closed").await,
         PrCommands::Reopen { repo, number } => set_state(client, &repo, number, "open").await,
+        PrCommands::Ready { repo, number } => mark_ready(client, &repo, number).await,
         PrCommands::List { repo, state, limit } => handle_list(client, &repo, &state, limit).await,
         PrCommands::Branch { branch, json } => handle_branch(client, &branch, json).await,
         PrCommands::View { repo, number } => handle_view(client, &repo, number).await,
@@ -346,6 +349,32 @@ async fn set_state(client: &Client, repo: &str, number: u64, state: &str) -> Res
         )
         .await?;
     println!("Set {repo}#{number} state to {state}");
+    Ok(())
+}
+
+/// The REST API cannot change the draft status, so this uses GraphQL.
+async fn mark_ready(client: &Client, repo: &str, number: u64) -> Result<()> {
+    let pr = get_pr(client, repo, number).await?;
+    let id = pr["node_id"]
+        .as_str()
+        .context("GitHub returned no node_id for the pull request")?;
+    let response = client
+        .post(
+            "/graphql",
+            &serde_json::json!({
+                "query": "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
+                "variables": {"id": id},
+            }),
+        )
+        .await?;
+    // GraphQL reports failures with HTTP 200.
+    if response["data"]["markPullRequestReadyForReview"]["pullRequest"]["isDraft"] != false {
+        bail!(
+            "Could not mark {repo}#{number} as ready: {}",
+            response["errors"]
+        );
+    }
+    println!("Marked {repo}#{number} as ready for review");
     Ok(())
 }
 

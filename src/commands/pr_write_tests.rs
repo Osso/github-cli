@@ -298,3 +298,33 @@ async fn close_and_reopen_send_state_and_propagate_errors() {
     assert!(format!("{error:#}").contains("not allowed"));
     assert_eq!(server.join().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn ready_marks_the_pull_request_and_reports_graphql_errors() {
+    let (client, server) = fixture(vec![
+        ("200 OK", r#"{"node_id":"PR_1"}"#),
+        (
+            "200 OK",
+            r#"{"data":{"markPullRequestReadyForReview":{"pullRequest":{"isDraft":false}}}}"#,
+        ),
+    ]);
+    handle(&client, command(&["ready", "owner/repo", "42"]))
+        .await
+        .unwrap();
+    let requests = server.join().unwrap();
+    assert!(requests[1].starts_with("POST /graphql HTTP/1.1\r\n"));
+    assert!(requests[1].contains(r#""variables":{"id":"PR_1"}"#));
+
+    let (client, server) = fixture(vec![
+        ("200 OK", r#"{"node_id":"PR_1"}"#),
+        (
+            "200 OK",
+            r#"{"data":null,"errors":[{"message":"not allowed"}]}"#,
+        ),
+    ]);
+    let error = handle(&client, command(&["ready", "owner/repo", "42"]))
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("not allowed"));
+    assert_eq!(server.join().unwrap().len(), 2);
+}
