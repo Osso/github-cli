@@ -58,6 +58,15 @@ pub enum WebhookCommands {
         /// Hook ID
         hook_id: u64,
     },
+    /// Send a delivery of a webhook again
+    Redeliver {
+        /// Repository (owner/repo)
+        repo: String,
+        /// Hook ID
+        hook_id: u64,
+        /// Delivery ID, from `webhook deliveries`
+        delivery_id: u64,
+    },
 }
 
 pub async fn handle(client: &Client, command: WebhookCommands) -> Result<()> {
@@ -94,6 +103,11 @@ pub async fn handle(client: &Client, command: WebhookCommands) -> Result<()> {
         WebhookCommands::Deliveries { repo, hook_id } => {
             handle_deliveries(client, &repo, hook_id).await?
         }
+        WebhookCommands::Redeliver {
+            repo,
+            hook_id,
+            delivery_id,
+        } => handle_redeliver(client, &repo, hook_id, delivery_id).await?,
     }
     Ok(())
 }
@@ -152,6 +166,21 @@ async fn handle_deliveries(client: &Client, repo: &str, hook_id: u64) -> Result<
         .get(&format!("/repos/{repo}/hooks/{hook_id}/deliveries"))
         .await?;
     print_deliveries(&result);
+    Ok(())
+}
+
+async fn handle_redeliver(
+    client: &Client,
+    repo: &str,
+    hook_id: u64,
+    delivery_id: u64,
+) -> Result<()> {
+    client
+        .post_empty(&format!(
+            "/repos/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts"
+        ))
+        .await?;
+    println!("Sent delivery {delivery_id} of webhook {hook_id} on {repo} again");
     Ok(())
 }
 
@@ -222,12 +251,7 @@ fn print_deliveries(value: &serde_json::Value) {
     for delivery in deliveries {
         let id = delivery["id"].as_u64().unwrap_or(0);
         let event = delivery["event"].as_str().unwrap_or("");
-        let delivered_at = delivery["delivered_at"]
-            .as_str()
-            .unwrap_or("")
-            .split('T')
-            .next()
-            .unwrap_or("");
+        let delivered_at = delivery["delivered_at"].as_str().unwrap_or("");
         let status = delivery["status"].as_str().unwrap_or("");
         let status_code = delivery["status_code"].as_u64().unwrap_or(0);
         println!("{id:<12} {event:<20} {status:<10} {status_code:<5} {delivered_at}");
@@ -240,7 +264,7 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
-    use super::{handle_create, read_url_from_stdin, redact_webhook_url};
+    use super::{handle_create, handle_redeliver, read_url_from_stdin, redact_webhook_url};
     use crate::client::Client;
     use crate::commands::write_test_fixture::read_request;
 
@@ -258,6 +282,33 @@ mod tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         (format!("http://{address}"), server)
+    }
+
+    #[tokio::test]
+    async fn redeliver_posts_an_attempt_for_the_delivery() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            stream
+                .write_all(
+                    b"HTTP/1.1 202 Accepted\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                )
+                .unwrap();
+            request
+        });
+        let client = Client::for_test("request-token", &base_url).unwrap();
+
+        handle_redeliver(&client, "mangahelpers/mh", 7, 42)
+            .await
+            .unwrap();
+
+        let request = server.join().unwrap();
+        assert!(
+            request.starts_with("POST /repos/mangahelpers/mh/hooks/7/deliveries/42/attempts "),
+            "{request}"
+        );
     }
 
     #[tokio::test]
