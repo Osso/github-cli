@@ -80,6 +80,9 @@ pub enum RunCommands {
         /// Only re-run failed jobs
         #[arg(long)]
         failed: bool,
+        /// Turn on debug logging for the new attempt
+        #[arg(long)]
+        debug: bool,
     },
 }
 
@@ -103,7 +106,8 @@ pub async fn handle(client: &Client, command: RunCommands) -> Result<()> {
             repo,
             run_id,
             failed,
-        } => handle_rerun(client, &repo, run_id, failed).await?,
+            debug,
+        } => handle_rerun(client, &repo, run_id, failed, debug).await?,
     }
     Ok(())
 }
@@ -215,13 +219,20 @@ async fn handle_cancel(client: &Client, repo: &str, run_id: u64) -> Result<()> {
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
-async fn handle_rerun(client: &Client, repo: &str, run_id: u64, failed: bool) -> Result<()> {
+async fn handle_rerun(
+    client: &Client,
+    repo: &str,
+    run_id: u64,
+    failed: bool,
+    debug: bool,
+) -> Result<()> {
     let path = if failed {
         format!("/repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs")
     } else {
         format!("/repos/{repo}/actions/runs/{run_id}/rerun")
     };
-    client.post_empty(&path).await?;
+    let body = serde_json::json!({ "enable_debug_logging": debug });
+    client.post(&path, &body).await?;
     let scope = if failed { "failed jobs in" } else { "" };
     println!("Re-running {scope} run {run_id}");
     Ok(())

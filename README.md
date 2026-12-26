@@ -147,6 +147,7 @@ github run view owner/repo 123456             # View run details and jobs
 github run watch owner/repo 123456            # Poll until the run completes
 github run watch owner/repo 123456 -i 10 -t 1800  # Poll every 10s, timeout after 30m
 github run logs owner/repo 123456             # Show failed job logs
+github run rerun owner/repo 123456 --failed --debug  # Run the failed jobs again with debug logging
 ```
 
 ### Code Search
