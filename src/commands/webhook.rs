@@ -27,9 +27,9 @@ pub enum WebhookCommands {
         /// Read exactly one payload URL from stdin without exposing it in argv
         #[arg(long, conflicts_with = "url", required_unless_present = "url")]
         url_stdin: bool,
-        /// Legacy webhook secret (exposed in argv; do not use for secret-bearing URLs)
-        #[arg(long)]
-        secret: Option<String>,
+        /// Read the webhook secret from stdin without exposing it in argv
+        #[arg(long, conflicts_with = "url_stdin")]
+        secret_stdin: bool,
         /// Comma-separated list of events (default: push)
         #[arg(long, default_value = "push")]
         events: String,
@@ -76,7 +76,7 @@ pub async fn handle(client: &Client, command: WebhookCommands) -> Result<()> {
             repo,
             url,
             url_stdin,
-            secret,
+            secret_stdin,
             events,
             content_type,
         } => {
@@ -85,9 +85,12 @@ pub async fn handle(client: &Client, command: WebhookCommands) -> Result<()> {
                     warn_for_inline_secret_url(&url);
                     url
                 }
-                (None, true) => read_url_from_stdin(&mut io::stdin().lock())?,
+                (None, true) => read_value_from_stdin(&mut io::stdin().lock(), "URL")?,
                 _ => unreachable!("clap enforces webhook URL input exclusivity"),
             };
+            let secret = secret_stdin
+                .then(|| read_value_from_stdin(&mut io::stdin().lock(), "secret"))
+                .transpose()?;
             handle_create(
                 client,
                 &repo,
@@ -209,14 +212,14 @@ fn print_hooks(value: &serde_json::Value) {
     }
 }
 
-fn read_url_from_stdin<R: Read>(mut reader: R) -> Result<String> {
+fn read_value_from_stdin<R: Read>(mut reader: R, name: &str) -> Result<String> {
     let mut input = String::new();
     reader.read_to_string(&mut input)?;
-    let url = input.trim();
-    if url.is_empty() || url.chars().any(char::is_whitespace) {
-        bail!("stdin must contain exactly one non-empty URL");
+    let value = input.trim();
+    if value.is_empty() || value.chars().any(char::is_whitespace) {
+        bail!("stdin must contain exactly one non-empty {name}");
     }
-    Ok(url.to_owned())
+    Ok(value.to_owned())
 }
 
 fn warn_for_inline_secret_url(url: &str) {
@@ -264,7 +267,7 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
-    use super::{handle_create, handle_redeliver, read_url_from_stdin, redact_webhook_url};
+    use super::{handle_create, handle_redeliver, read_value_from_stdin, redact_webhook_url};
     use crate::client::Client;
     use crate::commands::write_test_fixture::read_request;
 
@@ -342,23 +345,26 @@ mod tests {
 
     #[test]
     fn reads_one_url_and_ignores_terminal_whitespace() {
-        let url =
-            read_url_from_stdin(Cursor::new("https://example.test/hook?token=secret\n\n")).unwrap();
+        let url = read_value_from_stdin(
+            Cursor::new("https://example.test/hook?token=secret\n\n"),
+            "URL",
+        )
+        .unwrap();
 
         assert_eq!("https://example.test/hook?token=secret", url);
     }
 
     #[test]
     fn rejects_extra_non_whitespace_input() {
-        let error =
-            read_url_from_stdin(Cursor::new("https://example.test/hook\nextra")).unwrap_err();
+        let error = read_value_from_stdin(Cursor::new("https://example.test/hook\nextra"), "URL")
+            .unwrap_err();
 
         assert!(error.to_string().contains("one non-empty URL"));
     }
 
     #[test]
     fn rejects_empty_input() {
-        let error = read_url_from_stdin(Cursor::new("  \n\t")).unwrap_err();
+        let error = read_value_from_stdin(Cursor::new("  \n\t"), "URL").unwrap_err();
 
         assert!(error.to_string().contains("one non-empty URL"));
     }

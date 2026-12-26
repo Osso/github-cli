@@ -120,7 +120,7 @@ Create a webhook with a secret-bearing payload URL through stdin so it never app
 github webhook create owner/repo --url-stdin < /path/to/protected-webhook-url
 ```
 
-Legacy `--url` and `--secret` remain available, but inline secret-bearing URLs or secrets are unsafe because they appear in process arguments; use `--url-stdin` for secret-bearing URLs. Both webhook list commands remove query strings and fragments and mark them `[query redacted]`. Invalid webhook URLs are rendered as `[redacted webhook URL]`. Webhook creation failures report only the method, API path, and HTTP status; response bodies and submitted URLs are not included.
+`--secret-stdin` reads the webhook secret from stdin; use it with `--url`. An inline secret-bearing URL is unsafe because it appears in process arguments; use `--url-stdin` for it. Both webhook list commands remove query strings and fragments and mark them `[query redacted]`. Invalid webhook URLs are rendered as `[redacted webhook URL]`. Webhook creation failures report only the method, API path, and HTTP status; response bodies and submitted URLs are not included.
 
 ### Releases
 
