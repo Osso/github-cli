@@ -90,6 +90,7 @@ github team remove-member myorg team-slug user  # Remove member
 github team add-repo myorg team-slug owner/repo  # Add repo to team
 github team add-repo myorg team-slug owner/repo -p admin  # With permission
 github team repos myorg team-slug             # List team repos
+github org invite myorg user -r admin          # Invite by username or email; admin = owner
 ```
 
 ### Organizations

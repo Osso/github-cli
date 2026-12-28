@@ -15,12 +15,12 @@ pub enum OrgCommands {
         #[arg(long)]
         billing_email: String,
     },
-    /// Invite a user to the organization by email
+    /// Invite a user to the organization by email address or username
     Invite {
         /// Organization name
         org: String,
-        /// Email address to invite
-        email: String,
+        /// Email address or GitHub username to invite
+        invitee: String,
         /// Role (admin, direct_member, billing_manager)
         #[arg(short, long, default_value = "direct_member")]
         role: String,
@@ -54,10 +54,10 @@ pub async fn handle(client: &Client, command: OrgCommands) -> Result<()> {
         } => create_org(client, &name, &billing_email).await,
         OrgCommands::Invite {
             org,
-            email,
+            invitee,
             role,
             teams,
-        } => invite_member(client, &org, &email, &role, teams).await,
+        } => invite_member(client, &org, &invitee, &role, teams).await,
         OrgCommands::Invitations { org, limit } => list_invitations(client, &org, limit).await,
         OrgCommands::Members { org, limit } => list_members(client, &org, limit).await,
     }
@@ -79,7 +79,7 @@ async fn create_org(client: &Client, name: &str, billing_email: &str) -> Result<
 async fn invite_member(
     client: &Client,
     org: &str,
-    email: &str,
+    invitee: &str,
     role: &str,
     teams: Option<String>,
 ) -> Result<()> {
@@ -88,7 +88,12 @@ async fn invite_member(
             .filter_map(|s| s.trim().parse::<u64>().ok())
             .collect::<Vec<_>>()
     });
-    let mut body = serde_json::json!({ "email": email, "role": role });
+    let mut body = serde_json::json!({ "role": role });
+    if invitee.contains('@') {
+        body["email"] = serde_json::json!(invitee);
+    } else {
+        body["invitee_id"] = client.get(&format!("/users/{invitee}")).await?["id"].clone();
+    }
     if let Some(ids) = team_ids {
         body["team_ids"] = serde_json::json!(ids);
     }
@@ -96,7 +101,7 @@ async fn invite_member(
         .post(&format!("/orgs/{org}/invitations"), &body)
         .await?;
     let id = result["id"].as_u64().unwrap_or(0);
-    println!("Invitation sent to {email} (id: {id})");
+    println!("Invitation sent to {invitee} (id: {id})");
     Ok(())
 }
 
@@ -150,5 +155,28 @@ fn print_org_members(value: &serde_json::Value) {
             let admin_str = if site_admin { " [site-admin]" } else { "" };
             println!("{login:<30} (id: {id}){admin_str}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::invite_member;
+    use crate::commands::write_test_fixture::fixture;
+
+    #[tokio::test]
+    async fn username_is_invited_by_account_id() {
+        let (client, server) = fixture(vec![
+            ("200 OK", r#"{"id":42}"#),
+            ("201 Created", r#"{"id":7}"#),
+        ]);
+
+        invite_member(&client, "acme", "octocat", "admin", None)
+            .await
+            .unwrap();
+
+        let requests = server.join().unwrap();
+        assert!(requests[0].starts_with("GET /users/octocat "));
+        assert!(requests[1].starts_with("POST /orgs/acme/invitations "));
+        assert!(requests[1].ends_with(r#"{"invitee_id":42,"role":"admin"}"#));
     }
 }
