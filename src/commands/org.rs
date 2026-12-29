@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Subcommand;
 
 use crate::client::Client;
@@ -83,11 +83,17 @@ async fn invite_member(
     role: &str,
     teams: Option<String>,
 ) -> Result<()> {
-    let team_ids = teams.map(|t| {
-        t.split(',')
-            .filter_map(|s| s.trim().parse::<u64>().ok())
-            .collect::<Vec<_>>()
-    });
+    let team_ids = teams
+        .map(|t| {
+            t.split(',')
+                .map(|s| {
+                    s.trim()
+                        .parse::<u64>()
+                        .with_context(|| format!("Invalid team ID '{s}'"))
+                })
+                .collect::<Result<Vec<_>>>()
+        })
+        .transpose()?;
     let mut body = serde_json::json!({ "role": role });
     if invitee.contains('@') {
         body["email"] = serde_json::json!(invitee);
@@ -188,5 +194,17 @@ mod tests {
         assert!(requests[0].starts_with("GET /users/octocat "));
         assert!(requests[1].starts_with("POST /orgs/acme/invitations "));
         assert!(requests[1].ends_with(r#"{"invitee_id":42,"role":"admin"}"#));
+    }
+
+    #[tokio::test]
+    async fn invalid_team_id_stops_the_invitation_before_any_request() {
+        let (client, server) = fixture(vec![]);
+
+        let error = invite_member(&client, "acme", "octocat", "admin", Some("123,45x".into()))
+            .await
+            .unwrap_err();
+        server.join().unwrap();
+
+        assert_eq!(error.to_string(), "Invalid team ID '45x'");
     }
 }
