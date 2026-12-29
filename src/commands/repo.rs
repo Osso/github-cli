@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use base64::Engine;
 use clap::Subcommand;
 
-use crate::client::Client;
+use crate::client::{Client, HttpError};
 use crate::commands::webhook::redact_webhook_url;
 
 #[derive(Subcommand)]
@@ -313,7 +313,10 @@ async fn get_protection(client: &Client, repo: &str, branch: &str) -> Result<()>
         .await
     {
         Ok(result) => print_protection(&result),
-        Err(e) if e.to_string().contains("404") => {
+        Err(e)
+            if e.downcast_ref::<HttpError>()
+                .is_some_and(|e| e.status == reqwest::StatusCode::NOT_FOUND) =>
+        {
             println!("No branch protection rules for {repo}:{branch}");
         }
         Err(e) => return Err(e),
@@ -523,5 +526,27 @@ fn print_hooks(value: &serde_json::Value) {
         if !events.is_empty() {
             println!("           Events: {}", events.join(", "));
         }
+    }
+}
+
+#[cfg(test)]
+mod protection_tests {
+    use super::get_protection;
+    use crate::commands::write_test_fixture::fixture;
+
+    #[tokio::test]
+    async fn only_a_404_status_means_no_rule() {
+        let (client, server) = fixture(vec![
+            ("403 Forbidden", r#"{"message":"no"}"#),
+            ("404 Not Found", r#"{"message":"Branch not protected"}"#),
+        ]);
+
+        let error = get_protection(&client, "o/r", "ticket-404")
+            .await
+            .unwrap_err();
+        get_protection(&client, "o/r", "main").await.unwrap();
+        server.join().unwrap();
+
+        assert!(error.to_string().contains("403 Forbidden"));
     }
 }

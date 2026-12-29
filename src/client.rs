@@ -8,6 +8,21 @@ const API_BASE_URL: &str = "https://api.github.com";
 const GET_RETRY_ATTEMPTS: usize = 3;
 const GET_RETRY_DELAY: Duration = Duration::from_secs(2);
 
+/// A response with a non-success status.
+#[derive(Debug)]
+pub struct HttpError {
+    pub status: reqwest::StatusCode,
+    message: String,
+}
+
+impl std::fmt::Display for HttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for HttpError {}
+
 pub struct Client {
     pub http: reqwest::Client,
     base_url: String,
@@ -65,7 +80,8 @@ impl Client {
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await?;
-            bail!("{} {path} failed ({status}): {body}", method);
+            let message = format!("{method} {path} failed ({status}): {body}");
+            return Err(HttpError { status, message }.into());
         }
         Ok(resp)
     }
