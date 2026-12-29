@@ -88,6 +88,23 @@ async fn search_restricts_to_issues() {
     );
 }
 
+#[tokio::test]
+async fn search_applies_an_explicit_state() {
+    let (client, server) = fixture(vec![("200 OK", r#"{"items":[]}"#)]);
+    handle(
+        &client,
+        command(&["list", "owner/repo", "-S", "editor", "-s", "closed"]),
+    )
+    .await
+    .unwrap();
+    let requests = server.join().unwrap();
+    assert!(
+        request_line(&requests[0]).contains("is%3Aissue%20editor%20state%3Aclosed&"),
+        "{}",
+        requests[0]
+    );
+}
+
 #[test]
 fn list_rejects_unknown_state() {
     assert!(

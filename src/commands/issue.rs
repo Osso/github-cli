@@ -80,9 +80,9 @@ pub enum IssueCommands {
         /// Search query
         #[arg(short = 'S', long)]
         search: Option<String>,
-        /// State (open, closed, all)
-        #[arg(short, long, default_value = "open", value_parser = ["open", "closed", "all"])]
-        state: String,
+        /// State (open, closed, all); without --search the default is open
+        #[arg(short, long, value_parser = ["open", "closed", "all"])]
+        state: Option<String>,
         /// Limit results
         #[arg(short, long, default_value = "10")]
         limit: u32,
@@ -127,7 +127,7 @@ pub async fn handle(client: &Client, command: IssueCommands) -> Result<()> {
             search,
             state,
             limit,
-        } => show_issue_list(client, &repo, search.as_deref(), &state, limit).await,
+        } => show_issue_list(client, &repo, search.as_deref(), state.as_deref(), limit).await,
         IssueCommands::View { repo, number } => show_issue(client, &repo, number).await,
         IssueCommands::Comments { repo, number } => {
             show_issue_comments(client, &repo, number).await
@@ -139,12 +139,12 @@ async fn show_issue_list(
     client: &Client,
     repo: &str,
     search: Option<&str>,
-    state: &str,
+    state: Option<&str>,
     limit: u32,
 ) -> Result<()> {
     let result = match search {
-        Some(query) => search_issues(client, repo, query, limit).await?,
-        None => list_issues(client, repo, state, limit).await?,
+        Some(query) => search_issues(client, repo, query, state, limit).await?,
+        None => list_issues(client, repo, state.unwrap_or("open"), limit).await?,
     };
     print_issues(&result);
     Ok(())
@@ -273,9 +273,13 @@ async fn search_issues(
     client: &Client,
     repo: &str,
     query: &str,
+    state: Option<&str>,
     limit: u32,
 ) -> Result<serde_json::Value> {
-    let search_query = format!("repo:{repo} is:issue {query}");
+    let mut search_query = format!("repo:{repo} is:issue {query}");
+    if let Some(state @ ("open" | "closed")) = state {
+        search_query.push_str(&format!(" state:{state}"));
+    }
     let q = urlencoding::encode(&search_query);
     let path = format!("/search/issues?q={q}&per_page={limit}");
     client.get(&path).await
