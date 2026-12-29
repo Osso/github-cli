@@ -58,7 +58,6 @@ github pr comment owner/repo 123 -m "LGTM"   # Comment on PR
 github pr comments owner/repo 123             # List PR comments
 github pr approve owner/repo 123              # Approve PR
 github pr discussions owner/repo 123          # List review threads
-github pr discussions owner/repo 123 --unresolved  # Unresolved only
 github pr reply owner/repo 123 --comment ID -m "Fixed"  # Reply to review comment
 github pr review owner/repo 123 -e APPROVE -b "Looks good"  # Submit review
 github pr review owner/repo 123 -c "path:10:issue here"     # Review with inline comments

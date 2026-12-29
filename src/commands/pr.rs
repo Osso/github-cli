@@ -163,9 +163,6 @@ pub enum PrReviewCommands {
         repo: String,
         /// PR number
         number: u64,
-        /// Show only unresolved threads
-        #[arg(long)]
-        unresolved: bool,
     },
     /// Reply to a review comment
     Reply {
@@ -230,7 +227,7 @@ async fn handle_review_command(client: &Client, command: PrReviewCommands) -> Re
             number,
             options,
         } => merge_with_options(client, &repo, number, options).await,
-        PrReviewCommands::Discussions { repo, number, .. } => {
+        PrReviewCommands::Discussions { repo, number } => {
             handle_discussions(client, &repo, number).await
         }
         PrReviewCommands::Reply {

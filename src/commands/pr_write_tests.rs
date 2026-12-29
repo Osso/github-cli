@@ -342,3 +342,12 @@ async fn edit_succeeds_without_readable_response_bodies() {
 
     assert_eq!(server.join().unwrap().len(), 2);
 }
+
+#[test]
+fn discussions_rejects_the_unsupported_unresolved_filter() {
+    use clap::Parser;
+
+    let args = ["github", "pr", "discussions", "o/r", "1", "--unresolved"];
+
+    assert!(crate::Cli::try_parse_from(args).is_err());
+}
