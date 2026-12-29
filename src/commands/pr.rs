@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
 
 use crate::client::Client;
-use crate::commands::issue::{print_issue_comments, print_issue_detail};
+use crate::commands::issue::{list_issue_comments, print_issue_comments, print_issue_detail};
 use crate::commands::issue_fields::MetadataArgs;
 use crate::commands::pr_branch::handle_branch;
 
@@ -524,15 +524,6 @@ async fn comment_on_issue(
         .await
 }
 
-async fn list_issue_comments(
-    client: &Client,
-    repo: &str,
-    number: u64,
-) -> Result<serde_json::Value> {
-    let path = format!("/repos/{repo}/issues/{number}/comments?per_page=100");
-    client.get(&path).await
-}
-
 async fn approve_pr(client: &Client, repo: &str, number: u64) -> Result<()> {
     let path = format!("/repos/{repo}/pulls/{number}/reviews");
     client
@@ -550,7 +541,7 @@ async fn list_review_comments(
     number: u64,
 ) -> Result<serde_json::Value> {
     let path = format!("/repos/{repo}/pulls/{number}/comments?per_page=100");
-    client.get(&path).await
+    client.get_list(&path, None).await
 }
 
 async fn reply_to_review_comment(

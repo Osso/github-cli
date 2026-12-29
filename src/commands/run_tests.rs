@@ -153,3 +153,24 @@ async fn rerun_accepts_an_empty_created_response() {
     assert!(requests[0].starts_with("POST /repos/o/r/actions/runs/1/rerun "));
     assert!(requests[0].ends_with(r#"{"enable_debug_logging":true}"#));
 }
+
+#[tokio::test]
+async fn logs_find_a_failed_job_on_the_second_page() {
+    let (client, server) = fixture(vec![
+        (
+            "200 OK\r\nLink: <https://api.github.com/repos/o/r/actions/runs/1/jobs?page=2>; rel=\"next\"",
+            r#"{"jobs":[{"id":1,"name":"build","conclusion":"success"}]}"#,
+        ),
+        (
+            "200 OK",
+            r#"{"jobs":[{"id":2,"name":"test","conclusion":"failure"}]}"#,
+        ),
+        ("200 OK", "boom"),
+    ]);
+
+    show_logs(&client, "o/r", 1, None).await.unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[1].starts_with("GET /repos/o/r/actions/runs/1/jobs?page=2 "));
+    assert!(requests[2].starts_with("GET /repos/o/r/actions/jobs/2/logs "));
+}

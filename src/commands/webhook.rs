@@ -116,7 +116,9 @@ pub async fn handle(client: &Client, command: WebhookCommands) -> Result<()> {
 }
 
 async fn handle_list(client: &Client, repo: &str) -> Result<()> {
-    let result = client.get(&format!("/repos/{repo}/hooks")).await?;
+    let result = client
+        .get_list(&format!("/repos/{repo}/hooks"), None)
+        .await?;
     print_hooks(&result);
     Ok(())
 }
@@ -166,7 +168,7 @@ async fn handle_ping(client: &Client, repo: &str, hook_id: u64) -> Result<()> {
 
 async fn handle_deliveries(client: &Client, repo: &str, hook_id: u64) -> Result<()> {
     let result = client
-        .get(&format!("/repos/{repo}/hooks/{hook_id}/deliveries"))
+        .get_list(&format!("/repos/{repo}/hooks/{hook_id}/deliveries"), None)
         .await?;
     print_deliveries(&result);
     Ok(())

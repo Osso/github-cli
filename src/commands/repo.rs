@@ -197,7 +197,10 @@ async fn create_repo(
 
 async fn list_repos(client: &Client, org: &str) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/repos?per_page=100&sort=full_name"))
+        .get_list(
+            &format!("/orgs/{org}/repos?per_page=100&sort=full_name"),
+            None,
+        )
         .await?;
     print_repos(&result);
     Ok(())
@@ -205,7 +208,7 @@ async fn list_repos(client: &Client, org: &str) -> Result<()> {
 
 async fn list_branches(client: &Client, repo: &str) -> Result<()> {
     let result = client
-        .get(&format!("/repos/{repo}/branches?per_page=100"))
+        .get_list(&format!("/repos/{repo}/branches?per_page=100"), None)
         .await?;
     print_branches(&result);
     Ok(())
@@ -322,7 +325,9 @@ async fn get_protection(client: &Client, repo: &str, branch: &str) -> Result<()>
 async fn handle_keys(client: &Client, command: KeyCommands) -> Result<()> {
     match command {
         KeyCommands::List { repo } => {
-            let result = client.get(&format!("/repos/{repo}/keys")).await?;
+            let result = client
+                .get_list(&format!("/repos/{repo}/keys"), None)
+                .await?;
             print_deploy_keys(&result);
         }
         KeyCommands::Add {
@@ -366,7 +371,9 @@ async fn add_deploy_key(
 async fn handle_hooks(client: &Client, command: HookCommands) -> Result<()> {
     match command {
         HookCommands::List { repo } => {
-            let result = client.get(&format!("/repos/{repo}/hooks")).await?;
+            let result = client
+                .get_list(&format!("/repos/{repo}/hooks"), None)
+                .await?;
             print_hooks(&result);
         }
     }

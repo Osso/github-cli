@@ -91,11 +91,11 @@ pub async fn handle(client: &Client, command: RunnerCommands) -> Result<()> {
 async fn handle_list(client: &Client, target: &str, org: bool) -> Result<()> {
     let result = if org {
         client
-            .get(&format!("/orgs/{target}/actions/runners"))
+            .get_list(&format!("/orgs/{target}/actions/runners"), Some("runners"))
             .await?
     } else {
         client
-            .get(&format!("/repos/{target}/actions/runners"))
+            .get_list(&format!("/repos/{target}/actions/runners"), Some("runners"))
             .await?
     };
     print_runners(&result);
@@ -132,7 +132,10 @@ async fn handle_delete(client: &Client, target: &str, runner_id: u64, org: bool)
 
 async fn handle_groups(client: &Client, org: &str) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/actions/runner-groups"))
+        .get_list(
+            &format!("/orgs/{org}/actions/runner-groups"),
+            Some("runner_groups"),
+        )
         .await?;
     print_runner_groups(&result);
     Ok(())
@@ -148,9 +151,10 @@ async fn handle_group(client: &Client, org: &str, group_id: u64) -> Result<()> {
 
 async fn handle_group_repos(client: &Client, org: &str, group_id: u64) -> Result<()> {
     let result = client
-        .get(&format!(
-            "/orgs/{org}/actions/runner-groups/{group_id}/repositories"
-        ))
+        .get_list(
+            &format!("/orgs/{org}/actions/runner-groups/{group_id}/repositories"),
+            Some("repositories"),
+        )
         .await?;
     print_runner_group_repos(&result);
     Ok(())

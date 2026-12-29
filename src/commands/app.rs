@@ -22,14 +22,17 @@ pub enum AppCommands {
 pub async fn handle(client: &Client, command: AppCommands) -> Result<()> {
     match command {
         AppCommands::List { org } => {
-            let result = client.get(&format!("/orgs/{org}/installations")).await?;
+            let result = client
+                .get_list(&format!("/orgs/{org}/installations"), Some("installations"))
+                .await?;
             print_org_installations(&result);
         }
         AppCommands::Repos { installation_id } => {
             let result = client
-                .get(&format!(
-                    "/user/installations/{installation_id}/repositories"
-                ))
+                .get_list(
+                    &format!("/user/installations/{installation_id}/repositories"),
+                    Some("repositories"),
+                )
                 .await?;
             print_installation_repos(&result);
         }

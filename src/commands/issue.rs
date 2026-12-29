@@ -260,13 +260,13 @@ async fn get_issue(client: &Client, repo: &str, number: u64) -> Result<serde_jso
     client.get(&path).await
 }
 
-async fn list_issue_comments(
+pub(crate) async fn list_issue_comments(
     client: &Client,
     repo: &str,
     number: u64,
 ) -> Result<serde_json::Value> {
     let path = format!("/repos/{repo}/issues/{number}/comments?per_page=100");
-    client.get(&path).await
+    client.get_list(&path, None).await
 }
 
 async fn search_issues(

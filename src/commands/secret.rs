@@ -36,7 +36,7 @@ pub async fn handle(client: &Client, command: SecretCommands) -> Result<()> {
     match command {
         SecretCommands::List { repo } => {
             let result = client
-                .get(&format!("/repos/{repo}/actions/secrets"))
+                .get_list(&format!("/repos/{repo}/actions/secrets"), Some("secrets"))
                 .await?;
             print_secrets(&result);
         }

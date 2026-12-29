@@ -169,7 +169,12 @@ async fn handle_add_repo_command(
 
 async fn handle_list(client: &Client, org: &str, limit: u32) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/teams?per_page={limit}"))
+        .get_list_matching(
+            &format!("/orgs/{org}/teams?per_page={}", limit.min(100)),
+            None,
+            limit as usize,
+            |_| true,
+        )
         .await?;
     print_teams(&result);
     Ok(())
@@ -198,9 +203,15 @@ async fn handle_view(client: &Client, org: &str, team: &str) -> Result<()> {
 
 async fn handle_members(client: &Client, org: &str, team: &str, limit: u32) -> Result<()> {
     let result = client
-        .get(&format!(
-            "/orgs/{org}/teams/{team}/members?per_page={limit}"
-        ))
+        .get_list_matching(
+            &format!(
+                "/orgs/{org}/teams/{team}/members?per_page={}",
+                limit.min(100)
+            ),
+            None,
+            limit as usize,
+            |_| true,
+        )
         .await?;
     print_team_members(&result);
     Ok(())
@@ -252,7 +263,12 @@ async fn handle_add_repo(
 
 async fn handle_repos(client: &Client, org: &str, team: &str, limit: u32) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/teams/{team}/repos?per_page={limit}"))
+        .get_list_matching(
+            &format!("/orgs/{org}/teams/{team}/repos?per_page={}", limit.min(100)),
+            None,
+            limit as usize,
+            |_| true,
+        )
         .await?;
     print_team_repos(&result);
     Ok(())

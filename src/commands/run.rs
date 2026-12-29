@@ -164,7 +164,10 @@ async fn get_run_and_jobs(
         .get(&format!("/repos/{repo}/actions/runs/{run_id}"))
         .await?;
     let jobs = client
-        .get(&format!("/repos/{repo}/actions/runs/{run_id}/jobs"))
+        .get_list(
+            &format!("/repos/{repo}/actions/runs/{run_id}/jobs"),
+            Some("jobs"),
+        )
         .await?;
     Ok((run, jobs))
 }
@@ -622,7 +625,10 @@ async fn show_logs(
     job_filter: Option<&str>,
 ) -> Result<()> {
     let jobs_value = client
-        .get(&format!("/repos/{repo}/actions/runs/{run_id}/jobs"))
+        .get_list(
+            &format!("/repos/{repo}/actions/runs/{run_id}/jobs"),
+            Some("jobs"),
+        )
         .await?;
     let jobs = jobs_value["jobs"]
         .as_array()

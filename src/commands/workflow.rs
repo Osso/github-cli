@@ -40,7 +40,10 @@ pub async fn handle(client: &Client, command: WorkflowCommands) -> Result<()> {
 
 async fn list(client: &Client, repo: &str) -> Result<()> {
     let page = client
-        .get(&format!("/repos/{repo}/actions/workflows?per_page=100"))
+        .get_list(
+            &format!("/repos/{repo}/actions/workflows?per_page=100"),
+            Some("workflows"),
+        )
         .await?;
     for workflow in page["workflows"].as_array().into_iter().flatten() {
         println!(

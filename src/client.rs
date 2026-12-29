@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use std::future::Future;
 use std::time::Duration;
 
@@ -88,6 +88,38 @@ impl Client {
 
     pub async fn get(&self, path: &str) -> Result<serde_json::Value> {
         self.get_with_retry(path, parse_json_response).await
+    }
+
+    /// GET a list and every later page it links to. `key` names the array of an
+    /// object response; `None` means the response is the array.
+    pub async fn get_list(&self, path: &str, key: Option<&str>) -> Result<serde_json::Value> {
+        self.get_list_matching(path, key, usize::MAX, |_| true)
+            .await
+    }
+
+    /// `get_list` that stops once `limit` items accepted by `keep` are collected.
+    pub async fn get_list_matching(
+        &self,
+        path: &str,
+        key: Option<&str>,
+        limit: usize,
+        keep: impl Fn(&serde_json::Value) -> bool,
+    ) -> Result<serde_json::Value> {
+        let (mut result, mut next) = self.get_with_retry(path, parse_page_response).await?;
+        let Some(items) = list_items(&mut result, key) else {
+            return Ok(result);
+        };
+        items.retain(&keep);
+        while items.len() < limit {
+            let Some(path) = next else { break };
+            let (mut page, following) = self.get_with_retry(&path, parse_page_response).await?;
+            let more = list_items(&mut page, key)
+                .with_context(|| format!("GET {path} returned no list"))?;
+            items.extend(more.drain(..).filter(|item| keep(item)));
+            next = following;
+        }
+        items.truncate(limit);
+        Ok(result)
     }
 
     pub async fn post(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
@@ -209,6 +241,45 @@ impl Client {
 
 async fn parse_json_response(response: reqwest::Response) -> Result<serde_json::Value> {
     Ok(response.json().await?)
+}
+
+async fn parse_page_response(
+    response: reqwest::Response,
+) -> Result<(serde_json::Value, Option<String>)> {
+    let next = match response.headers().get(reqwest::header::LINK) {
+        Some(link) => next_page_path(link.to_str()?)?,
+        None => None,
+    };
+    Ok((response.json().await?, next))
+}
+
+/// Path and query of the `rel="next"` link; the host stays the client's own.
+fn next_page_path(link: &str) -> Result<Option<String>> {
+    let next = link.split(',').find_map(|part| {
+        let (url, params) = part.split_once(';')?;
+        params
+            .contains(r#"rel="next""#)
+            .then(|| url.trim().trim_start_matches('<').trim_end_matches('>'))
+    });
+    let Some(next) = next else {
+        return Ok(None);
+    };
+    let url = reqwest::Url::parse(next)?;
+    Ok(Some(match url.query() {
+        Some(query) => format!("{}?{query}", url.path()),
+        None => url.path().to_owned(),
+    }))
+}
+
+fn list_items<'a>(
+    page: &'a mut serde_json::Value,
+    key: Option<&str>,
+) -> Option<&'a mut Vec<serde_json::Value>> {
+    match key {
+        Some(key) => page.get_mut(key)?,
+        None => page,
+    }
+    .as_array_mut()
 }
 
 async fn parse_bytes_response(response: reqwest::Response) -> Result<bytes::Bytes> {

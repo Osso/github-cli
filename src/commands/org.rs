@@ -107,7 +107,12 @@ async fn invite_member(
 
 async fn list_invitations(client: &Client, org: &str, limit: u32) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/invitations?per_page={limit}"))
+        .get_list_matching(
+            &format!("/orgs/{org}/invitations?per_page={}", limit.min(100)),
+            None,
+            limit as usize,
+            |_| true,
+        )
         .await?;
     print_org_invitations(&result);
     Ok(())
@@ -115,7 +120,12 @@ async fn list_invitations(client: &Client, org: &str, limit: u32) -> Result<()> 
 
 async fn list_members(client: &Client, org: &str, limit: u32) -> Result<()> {
     let result = client
-        .get(&format!("/orgs/{org}/members?per_page={limit}"))
+        .get_list_matching(
+            &format!("/orgs/{org}/members?per_page={}", limit.min(100)),
+            None,
+            limit as usize,
+            |_| true,
+        )
         .await?;
     print_org_members(&result);
     Ok(())
