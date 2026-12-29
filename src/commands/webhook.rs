@@ -168,7 +168,7 @@ async fn handle_ping(client: &Client, repo: &str, hook_id: u64) -> Result<()> {
 
 async fn handle_deliveries(client: &Client, repo: &str, hook_id: u64) -> Result<()> {
     let result = client
-        .get_list(&format!("/repos/{repo}/hooks/{hook_id}/deliveries"), None)
+        .get(&format!("/repos/{repo}/hooks/{hook_id}/deliveries"))
         .await?;
     print_deliveries(&result);
     Ok(())

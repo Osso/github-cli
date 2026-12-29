@@ -23,7 +23,7 @@ pub enum RunCommands {
         /// Filter by full commit SHA
         #[arg(long)]
         sha: Option<String>,
-        /// Filter by workflow name or filename
+        /// Filter by workflow file name (e.g. ci.yml) or ID
         #[arg(short, long)]
         workflow: Option<String>,
     },
@@ -137,32 +137,17 @@ async fn handle_list_command(client: &Client, command: RunCommands) -> Result<()
 
     let path = runs_path(
         &repo,
-        if workflow.is_some() {
-            100
-        } else {
-            limit.min(100)
-        },
+        workflow.as_deref(),
+        limit.min(100),
         status.as_deref(),
         branch.as_deref(),
         sha.as_deref(),
     );
-    let result = list_runs(client, &path, workflow.as_deref(), limit).await?;
+    let result = client
+        .get_list_matching(&path, Some("workflow_runs"), limit as usize, |_| true)
+        .await?;
     print_runs(&result);
     Ok(())
-}
-
-/// The workflow filter is local, so the limit counts matches across pages.
-async fn list_runs(
-    client: &Client,
-    path: &str,
-    workflow: Option<&str>,
-    limit: u32,
-) -> Result<serde_json::Value> {
-    client
-        .get_list_matching(path, Some("workflow_runs"), limit as usize, |run| {
-            run_matches_workflow_filter(run, workflow)
-        })
-        .await
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -270,12 +255,17 @@ async fn handle_rerun(
 
 fn runs_path(
     repo: &str,
+    workflow: Option<&str>,
     limit: u32,
     status: Option<&str>,
     branch: Option<&str>,
     sha: Option<&str>,
 ) -> String {
-    let mut path = format!("/repos/{repo}/actions/runs?per_page={limit}");
+    let runs = match workflow {
+        Some(workflow) => format!("workflows/{}/runs", urlencoding::encode(workflow)),
+        None => "runs".to_owned(),
+    };
+    let mut path = format!("/repos/{repo}/actions/{runs}?per_page={limit}");
     if let Some(s) = status {
         path.push_str(&format!("&status={s}"));
     }
@@ -349,15 +339,6 @@ fn print_runs_header() {
         "ID", "Status", "Conclusion", "Workflow", "Branch", "Event", "Created"
     );
     println!("{}", "-".repeat(120));
-}
-
-fn run_matches_workflow_filter(run: &serde_json::Value, workflow_filter: Option<&str>) -> bool {
-    let Some(filter) = workflow_filter else {
-        return true;
-    };
-    let workflow_name = run["name"].as_str().unwrap_or("");
-    let workflow_file = run["path"].as_str().unwrap_or("");
-    workflow_name.contains(filter) || workflow_file.contains(filter)
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

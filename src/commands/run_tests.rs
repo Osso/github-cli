@@ -20,19 +20,6 @@ fn duration_between_handles_rfc3339_and_invalid_values() {
 }
 
 #[test]
-fn workflow_filter_matches_name_or_path() {
-    let run = json!({
-        "name": "Rust CI",
-        "path": ".github/workflows/rust.yml"
-    });
-
-    assert!(run_matches_workflow_filter(&run, None));
-    assert!(run_matches_workflow_filter(&run, Some("Rust")));
-    assert!(run_matches_workflow_filter(&run, Some("rust.yml")));
-    assert!(!run_matches_workflow_filter(&run, Some("deploy")));
-}
-
-#[test]
 fn truncate_with_ellipsis_preserves_short_values_and_prefix() {
     assert_eq!(truncate_with_ellipsis("short", 10, 4), "short");
     assert_eq!(
@@ -130,6 +117,7 @@ fn runs_path_filters_by_commit_sha() {
     assert_eq!(
         runs_path(
             "Osso/wow-ui-sim",
+            None,
             5,
             None,
             None,
@@ -138,8 +126,15 @@ fn runs_path_filters_by_commit_sha() {
         "/repos/Osso/wow-ui-sim/actions/runs?per_page=5&head_sha=e20c472caa43b2a422cef615579d03b22bf51866"
     );
     assert_eq!(
-        runs_path("o/r", 10, Some("completed"), Some("feat/x"), None),
-        "/repos/o/r/actions/runs?per_page=10&status=completed&branch=feat%2Fx"
+        runs_path(
+            "o/r",
+            Some("ci.yml"),
+            10,
+            Some("completed"),
+            Some("feat/x"),
+            None
+        ),
+        "/repos/o/r/actions/workflows/ci.yml/runs?per_page=10&status=completed&branch=feat%2Fx"
     );
 }
 
@@ -173,29 +168,6 @@ async fn logs_find_a_failed_job_on_the_second_page() {
     let requests = server.join().unwrap();
     assert!(requests[1].starts_with("GET /repos/o/r/actions/runs/1/jobs?page=2 "));
     assert!(requests[2].starts_with("GET /repos/o/r/actions/jobs/2/logs "));
-}
-
-#[tokio::test]
-async fn workflow_filter_reads_on_until_the_limit_is_filled() {
-    let (client, server) = fixture(vec![
-        (
-            "200 OK\r\nLink: <https://api.github.com/repos/o/r/actions/runs?per_page=100&page=2>; rel=\"next\"",
-            r#"{"workflow_runs":[{"id":1,"path":".github/workflows/docs.yml"}]}"#,
-        ),
-        (
-            "200 OK",
-            r#"{"workflow_runs":[{"id":2,"path":".github/workflows/ci.yml"},{"id":3,"path":".github/workflows/ci.yml"}]}"#,
-        ),
-    ]);
-
-    let path = runs_path("o/r", 100, None, None, None);
-    let result = list_runs(&client, &path, Some("ci.yml"), 1).await.unwrap();
-    server.join().unwrap();
-
-    assert_eq!(
-        result["workflow_runs"],
-        json!([{"id": 2, "path": ".github/workflows/ci.yml"}])
-    );
 }
 
 #[tokio::test]
