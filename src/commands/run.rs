@@ -385,7 +385,7 @@ fn print_run_row(run: &serde_json::Value) {
 
 fn truncate_with_ellipsis(value: &str, max_len: usize, prefix_len: usize) -> String {
     if value.len() > max_len {
-        return format!("{}…", &value[..prefix_len]);
+        return format!("{}…", &value[..value.floor_char_boundary(prefix_len)]);
     }
     value.to_string()
 }

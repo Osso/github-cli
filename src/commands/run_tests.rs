@@ -212,3 +212,13 @@ async fn watch_timeout_cuts_the_poll_interval_short() {
 
     assert_eq!(error.to_string(), "Timed out waiting for run 1");
 }
+
+#[test]
+fn truncate_with_ellipsis_cuts_before_a_split_character() {
+    let name = format!("{}🧪CI", "a".repeat(27));
+
+    assert_eq!(
+        truncate_with_ellipsis(&name, 29, 28),
+        format!("{}…", "a".repeat(27))
+    );
+}
