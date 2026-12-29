@@ -265,10 +265,13 @@ async fn handle_protect(client: &Client, command: ProtectCommands) -> Result<()>
     }
 }
 
+fn protection_path(repo: &str, branch: &str) -> String {
+    let branch = urlencoding::encode(branch);
+    format!("/repos/{repo}/branches/{branch}/protection")
+}
+
 async fn delete_protection(client: &Client, repo: &str, branch: &str) -> Result<()> {
-    client
-        .delete(&format!("/repos/{repo}/branches/{branch}/protection"))
-        .await?;
+    client.delete(&protection_path(repo, branch)).await?;
     println!("Removed branch protection for {repo}:{branch}");
     Ok(())
 }
@@ -294,12 +297,7 @@ async fn set_protection(
         "block_creations": false,
         "lock_branch": false,
     });
-    client
-        .put(
-            &format!("/repos/{repo}/branches/{branch}/protection"),
-            &body,
-        )
-        .await?;
+    client.put(&protection_path(repo, branch), &body).await?;
     println!("Protected {repo}:{branch} (enforce admins, no force push, no deletion)");
     if !checks.is_empty() {
         println!("Required checks: {}", checks.join(", "));
@@ -308,10 +306,7 @@ async fn set_protection(
 }
 
 async fn get_protection(client: &Client, repo: &str, branch: &str) -> Result<()> {
-    match client
-        .get(&format!("/repos/{repo}/branches/{branch}/protection"))
-        .await
-    {
+    match client.get(&protection_path(repo, branch)).await {
         Ok(result) => print_protection(&result),
         Err(e)
             if e.downcast_ref::<HttpError>()
@@ -531,7 +526,7 @@ fn print_hooks(value: &serde_json::Value) {
 
 #[cfg(test)]
 mod protection_tests {
-    use super::get_protection;
+    use super::{delete_protection, get_protection, set_protection};
     use crate::commands::write_test_fixture::fixture;
 
     #[tokio::test]
@@ -548,5 +543,26 @@ mod protection_tests {
         server.join().unwrap();
 
         assert!(error.to_string().contains("403 Forbidden"));
+    }
+
+    #[tokio::test]
+    async fn branch_name_is_one_path_segment() {
+        let (client, server) = fixture(vec![("200 OK", "{}"); 3]);
+
+        get_protection(&client, "o/r", "release#2").await.unwrap();
+        set_protection(&client, "o/r", "release#2", &[])
+            .await
+            .unwrap();
+        delete_protection(&client, "o/r", "release#2")
+            .await
+            .unwrap();
+
+        for request in server.join().unwrap() {
+            let line = request.split("\r\n").next().unwrap();
+            assert!(
+                line.contains(" /repos/o/r/branches/release%232/protection "),
+                "{line}"
+            );
+        }
     }
 }
