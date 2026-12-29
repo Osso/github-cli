@@ -1,7 +1,7 @@
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::Subcommand;
 use std::io::Read;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::client::Client;
 
@@ -202,9 +202,23 @@ async fn handle_watch(
         bail!("interval must be greater than 0 seconds");
     }
 
-    let started = Instant::now();
-    let timeout = timeout_seconds.map(Duration::from_secs);
-    let interval = Duration::from_secs(interval_seconds);
+    let watch = watch_until_completed(client, repo, run_id, Duration::from_secs(interval_seconds));
+    match timeout_seconds {
+        // One deadline over requests, retries and sleeps.
+        Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), watch)
+            .await
+            .with_context(|| format!("Timed out waiting for run {run_id}"))?,
+        None => watch.await,
+    }
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+async fn watch_until_completed(
+    client: &Client,
+    repo: &str,
+    run_id: u64,
+    interval: Duration,
+) -> Result<()> {
     let mut last_signature = String::new();
 
     loop {
@@ -216,14 +230,7 @@ async fn handle_watch(
         }
 
         if is_terminal_run(&run) {
-            ensure_successful_run(&run)?;
-            return Ok(());
-        }
-
-        if let Some(timeout) = timeout
-            && started.elapsed() >= timeout
-        {
-            bail!("Timed out waiting for run {run_id}");
+            return ensure_successful_run(&run);
         }
 
         tokio::time::sleep(interval).await;

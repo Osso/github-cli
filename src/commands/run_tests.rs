@@ -197,3 +197,18 @@ async fn workflow_filter_reads_on_until_the_limit_is_filled() {
         json!([{"id": 2, "path": ".github/workflows/ci.yml"}])
     );
 }
+
+#[tokio::test]
+async fn watch_timeout_cuts_the_poll_interval_short() {
+    let (client, server) = fixture(vec![
+        ("200 OK", r#"{"status":"in_progress"}"#),
+        ("200 OK", r#"{"jobs":[]}"#),
+    ]);
+
+    let error = handle_watch(&client, "o/r", 1, 30, Some(1))
+        .await
+        .unwrap_err();
+    server.join().unwrap();
+
+    assert_eq!(error.to_string(), "Timed out waiting for run 1");
+}
