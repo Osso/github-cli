@@ -50,30 +50,18 @@ impl Client {
         format!("{}{path}", self.base_url)
     }
 
-    async fn send(&self, method: reqwest::Method, path: &str) -> Result<reqwest::Response> {
-        let url = self.endpoint(path);
-        let resp = self.http.request(method.clone(), &url).send().await?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await?;
-            bail!("{} {path} failed ({status}): {body}", method);
-        }
-        Ok(resp)
-    }
-
-    async fn send_json(
+    async fn send(
         &self,
         method: reqwest::Method,
         path: &str,
-        body: &serde_json::Value,
+        body: Option<&serde_json::Value>,
     ) -> Result<reqwest::Response> {
         let url = self.endpoint(path);
-        let resp = self
-            .http
-            .request(method.clone(), &url)
-            .json(body)
-            .send()
-            .await?;
+        let mut request = self.http.request(method.clone(), &url);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let resp = request.send().await?;
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await?;
@@ -88,7 +76,7 @@ impl Client {
 
     pub async fn post(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
         Ok(self
-            .send_json(reqwest::Method::POST, path, body)
+            .send(reqwest::Method::POST, path, Some(body))
             .await?
             .json()
             .await?)
@@ -109,12 +97,23 @@ impl Client {
 
     /// POST that expects no response body (e.g. 202 Cancel, 201 Rerun).
     pub async fn post_empty(&self, path: &str) -> Result<()> {
-        self.send(reqwest::Method::POST, path).await?;
+        self.send(reqwest::Method::POST, path, None).await?;
+        Ok(())
+    }
+
+    /// POST or PATCH where only the response status matters; the body is not read.
+    pub async fn write_status(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<()> {
+        self.send(method, path, Some(body)).await?;
         Ok(())
     }
 
     pub async fn put(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
-        let resp = self.send_json(reqwest::Method::PUT, path, body).await?;
+        let resp = self.send(reqwest::Method::PUT, path, Some(body)).await?;
         let text = resp.text().await?;
         if text.is_empty() {
             Ok(serde_json::json!({}))
@@ -125,14 +124,14 @@ impl Client {
 
     pub async fn patch(&self, path: &str, body: &serde_json::Value) -> Result<serde_json::Value> {
         Ok(self
-            .send_json(reqwest::Method::PATCH, path, body)
+            .send(reqwest::Method::PATCH, path, Some(body))
             .await?
             .json()
             .await?)
     }
 
     pub async fn delete(&self, path: &str) -> Result<()> {
-        self.send(reqwest::Method::DELETE, path).await?;
+        self.send(reqwest::Method::DELETE, path, None).await?;
         Ok(())
     }
 
@@ -148,7 +147,7 @@ impl Client {
     {
         retry_transient(
             || async {
-                let response = self.send(reqwest::Method::GET, path).await?;
+                let response = self.send(reqwest::Method::GET, path, None).await?;
                 parse_response(response).await
             },
             GET_RETRY_ATTEMPTS,

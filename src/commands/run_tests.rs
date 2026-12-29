@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::write_test_fixture::fixture;
 use serde_json::json;
 
 #[test]
@@ -140,4 +141,15 @@ fn runs_path_filters_by_commit_sha() {
         runs_path("o/r", 10, Some("completed"), Some("feat/x"), None),
         "/repos/o/r/actions/runs?per_page=10&status=completed&branch=feat%2Fx"
     );
+}
+
+#[tokio::test]
+async fn rerun_accepts_an_empty_created_response() {
+    let (client, server) = fixture(vec![("201 Created", "")]);
+
+    handle_rerun(&client, "o/r", 1, false, true).await.unwrap();
+
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("POST /repos/o/r/actions/runs/1/rerun "));
+    assert!(requests[0].ends_with(r#"{"enable_debug_logging":true}"#));
 }

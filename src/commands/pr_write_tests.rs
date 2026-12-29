@@ -328,3 +328,17 @@ async fn ready_marks_the_pull_request_and_reports_graphql_errors() {
     assert!(format!("{error:#}").contains("not allowed"));
     assert_eq!(server.join().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn edit_succeeds_without_readable_response_bodies() {
+    let (client, server) = fixture(vec![("200 OK", ""), ("200 OK", "")]);
+
+    handle(
+        &client,
+        command(&["edit", "owner/repo", "42", "--title", "t", "--labels", "a"]),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(server.join().unwrap().len(), 2);
+}

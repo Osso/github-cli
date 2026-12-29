@@ -232,7 +232,9 @@ async fn handle_rerun(
         format!("/repos/{repo}/actions/runs/{run_id}/rerun")
     };
     let body = serde_json::json!({ "enable_debug_logging": debug });
-    client.post(&path, &body).await?;
+    client
+        .write_status(reqwest::Method::POST, &path, &body)
+        .await?;
     let scope = if failed { "failed jobs in" } else { "" };
     println!("Re-running {scope} run {run_id}");
     Ok(())

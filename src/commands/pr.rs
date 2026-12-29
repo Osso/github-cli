@@ -296,7 +296,11 @@ async fn edit_pr(client: &Client, repo: &str, number: u64, fields: EditPrArgs) -
     }
     if has_pull_changes {
         client
-            .patch(&format!("/repos/{repo}/pulls/{number}"), &payload)
+            .write_status(
+                reqwest::Method::PATCH,
+                &format!("/repos/{repo}/pulls/{number}"),
+                &payload,
+            )
             .await?;
     }
     if !fields.metadata.is_empty() {
@@ -336,14 +340,19 @@ async fn update_metadata(
     let mut payload = serde_json::json!({});
     metadata.append_to(&mut payload);
     client
-        .patch(&format!("/repos/{repo}/issues/{number}"), &payload)
+        .write_status(
+            reqwest::Method::PATCH,
+            &format!("/repos/{repo}/issues/{number}"),
+            &payload,
+        )
         .await?;
     Ok(())
 }
 
 async fn set_state(client: &Client, repo: &str, number: u64, state: &str) -> Result<()> {
     client
-        .patch(
+        .write_status(
+            reqwest::Method::PATCH,
             &format!("/repos/{repo}/pulls/{number}"),
             &serde_json::json!({"state": state}),
         )
@@ -524,10 +533,14 @@ async fn list_issue_comments(
     client.get(&path).await
 }
 
-async fn approve_pr(client: &Client, repo: &str, number: u64) -> Result<serde_json::Value> {
+async fn approve_pr(client: &Client, repo: &str, number: u64) -> Result<()> {
     let path = format!("/repos/{repo}/pulls/{number}/reviews");
     client
-        .post(&path, &serde_json::json!({ "event": "APPROVE" }))
+        .write_status(
+            reqwest::Method::POST,
+            &path,
+            &serde_json::json!({ "event": "APPROVE" }),
+        )
         .await
 }
 
