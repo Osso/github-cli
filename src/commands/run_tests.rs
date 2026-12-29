@@ -174,3 +174,26 @@ async fn logs_find_a_failed_job_on_the_second_page() {
     assert!(requests[1].starts_with("GET /repos/o/r/actions/runs/1/jobs?page=2 "));
     assert!(requests[2].starts_with("GET /repos/o/r/actions/jobs/2/logs "));
 }
+
+#[tokio::test]
+async fn workflow_filter_reads_on_until_the_limit_is_filled() {
+    let (client, server) = fixture(vec![
+        (
+            "200 OK\r\nLink: <https://api.github.com/repos/o/r/actions/runs?per_page=100&page=2>; rel=\"next\"",
+            r#"{"workflow_runs":[{"id":1,"path":".github/workflows/docs.yml"}]}"#,
+        ),
+        (
+            "200 OK",
+            r#"{"workflow_runs":[{"id":2,"path":".github/workflows/ci.yml"},{"id":3,"path":".github/workflows/ci.yml"}]}"#,
+        ),
+    ]);
+
+    let path = runs_path("o/r", 100, None, None, None);
+    let result = list_runs(&client, &path, Some("ci.yml"), 1).await.unwrap();
+    server.join().unwrap();
+
+    assert_eq!(
+        result["workflow_runs"],
+        json!([{"id": 2, "path": ".github/workflows/ci.yml"}])
+    );
+}

@@ -137,14 +137,32 @@ async fn handle_list_command(client: &Client, command: RunCommands) -> Result<()
 
     let path = runs_path(
         &repo,
-        limit,
+        if workflow.is_some() {
+            100
+        } else {
+            limit.min(100)
+        },
         status.as_deref(),
         branch.as_deref(),
         sha.as_deref(),
     );
-    let result = client.get(&path).await?;
-    print_runs(&result, workflow.as_deref(), limit);
+    let result = list_runs(client, &path, workflow.as_deref(), limit).await?;
+    print_runs(&result);
     Ok(())
+}
+
+/// The workflow filter is local, so the limit counts matches across pages.
+async fn list_runs(
+    client: &Client,
+    path: &str,
+    workflow: Option<&str>,
+    limit: u32,
+) -> Result<serde_json::Value> {
+    client
+        .get_list_matching(path, Some("workflow_runs"), limit as usize, |run| {
+            run_matches_workflow_filter(run, workflow)
+        })
+        .await
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -307,16 +325,12 @@ fn duration_between(start: &str, end: &str) -> String {
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
-fn print_runs(value: &serde_json::Value, workflow_filter: Option<&str>, limit: u32) {
+fn print_runs(value: &serde_json::Value) {
     let runs = value["workflow_runs"]
         .as_array()
         .map_or(&[][..], |r| r.as_slice());
     print_runs_header();
-    for run in runs
-        .iter()
-        .filter(|run| run_matches_workflow_filter(run, workflow_filter))
-        .take(limit as usize)
-    {
+    for run in runs {
         print_run_row(run);
     }
 }
