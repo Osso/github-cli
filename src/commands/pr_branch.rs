@@ -152,7 +152,7 @@ pub(crate) fn push_repository(cwd: &Path, branch: &str) -> Result<Option<String>
     if remote.is_empty() {
         return Ok(None);
     }
-    let url = git(cwd, &["remote", "get-url", &remote])?;
+    let url = git(cwd, &["remote", "get-url", "--push", &remote])?;
     Ok(github_repository(&url))
 }
 

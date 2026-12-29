@@ -157,3 +157,24 @@ fn github_repository_accepts_github_remote_urls_only() {
         assert_eq!(github_repository(url), None, "{url}");
     }
 }
+
+#[test]
+fn push_repository_follows_the_push_url() {
+    let clone = ForkClone::new();
+    git(
+        &clone.dir,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "git@github.com:me/pi.git",
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(
+        push_repository(&clone.dir, "master").unwrap().as_deref(),
+        Some("me/pi")
+    );
+}
