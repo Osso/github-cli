@@ -142,7 +142,10 @@ pub async fn handle(client: &Client, command: RepoCommands) -> Result<()> {
             repo,
             path,
             git_ref,
-        } => print_content(client, &repo, &path, git_ref.as_deref()).await,
+        } => {
+            let mut out = std::io::stdout();
+            print_content(client, &repo, &path, git_ref.as_deref(), &mut out).await
+        }
         RepoCommands::Protect { command } => handle_protect(client, command).await,
         RepoCommands::Keys { command } => handle_keys(client, command).await,
         RepoCommands::Hooks { command } => handle_hooks(client, command).await,
@@ -213,6 +216,7 @@ async fn print_content(
     repo: &str,
     path: &str,
     git_ref: Option<&str>,
+    out: &mut impl std::io::Write,
 ) -> Result<()> {
     let encoded_path = encode_repo_path(path);
     let mut api_path = format!("/repos/{repo}/contents/{encoded_path}");
@@ -236,7 +240,8 @@ async fn print_content(
     };
     let normalized = content.lines().collect::<String>();
     let decoded = base64::engine::general_purpose::STANDARD.decode(normalized)?;
-    print!("{}", String::from_utf8_lossy(&decoded));
+    out.write_all(&decoded)?;
+    out.flush()?;
     Ok(())
 }
 
@@ -382,6 +387,29 @@ async fn transfer_repo(client: &Client, repo: &str, new_owner: &str) -> Result<(
 
 #[cfg(test)]
 mod create_tests;
+
+#[cfg(test)]
+mod content_tests {
+    use super::print_content;
+    use crate::commands::write_test_fixture::fixture;
+
+    #[tokio::test]
+    async fn content_keeps_bytes_that_are_not_utf8() {
+        // "iVBORw==" is the first four bytes of a PNG.
+        let (client, server) = fixture(vec![(
+            "200 OK",
+            r#"{"encoding":"base64","content":"iVBORw==\n"}"#,
+        )]);
+        let mut out = Vec::new();
+
+        print_content(&client, "o/r", "logo.png", None, &mut out)
+            .await
+            .unwrap();
+        server.join().unwrap();
+
+        assert_eq!(out, b"\x89PNG");
+    }
+}
 
 fn print_repos(value: &serde_json::Value) {
     let Some(repos) = value.as_array() else {
